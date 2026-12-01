@@ -1,0 +1,46 @@
+# Corre las pruebas automáticas (npm test) en cada cambio subido y en cada pull request.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  # Pruebas de navegador: abren la demostración y usan cada pantalla.
+  navegador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Playwright no está en package.json para no pesar en la instalación de la tienda.
+      - run: npm install --no-save --no-audit --no-fund @playwright/test@1
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        env:
+          CI: 'true'
+      # Si algo falla, el paso exacto y lo que mostraba la pantalla quedan en el registro.
+      - if: failure()
+        run: find test-results -name error-context.md -exec sh -c 'echo "===== $1"; cat "$1"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reporte-playwright
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

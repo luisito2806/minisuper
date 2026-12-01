@@ -17,6 +17,8 @@ export async function render(el, { esAdmin, config, senal, ctx }) {
   const caja = await ctx.actualizarCaja();
   const bloqueada = config.requiere_caja_abierta && !caja;
   const conCredito = config.metodos_pago.includes('credito');
+  // Impresora de tickets configurada (si no, se imprime desde el navegador).
+  const conImpresora = Boolean(config.impresora_conexion) && config.impresora_conexion !== 'navegador';
   /** @type {{id:any, numero:string, nombre:string}[]} */
   let trabajadores = [];
   if (conCredito) {
@@ -428,15 +430,23 @@ export async function render(el, { esAdmin, config, senal, ctx }) {
         <p>Total: <strong>${moneda(venta.total)}</strong></p>
         ${t.metodo === 'efectivo' ? `<p class="cambio">Cambio: <strong class="positivo">${moneda(venta.cambio)}</strong></p>` : ''}
         ${t.metodo === 'credito' ? `<p>A crédito de <strong>${esc(t.trabajador.nombre)}</strong> (núm. ${esc(t.trabajador.numero)}).<br><span class="muted">Imprime el ticket para que lo firme.</span></p>` : ''}
+        ${conImpresora ? '<p id="estado-impresion" class="muted" role="status">Imprimiendo ticket…</p>' : ''}
         <div class="acciones">
-          <button type="button" id="ver-ticket">Imprimir ticket</button>
+          <button type="button" id="ver-ticket">${conImpresora ? 'Imprimir otra vez' : 'Imprimir ticket'}</button>
           <button type="button" id="nueva" class="primario">Nueva venta (Enter)</button>
         </div>
         ${esAdmin ? '<div class="acciones"><button type="button" id="cancelar-venta" class="chico peligro">Cancelar esta venta</button></div>' : ''}`;
       exito.querySelector('#cancelar-venta')?.addEventListener('click', () => cancelarVenta(venta));
-      exito.querySelector('#ver-ticket').addEventListener('click', () =>
-        window.open(`/ticket.html?id=${encodeURIComponent(venta.id)}&imprimir=1`, '_blank', 'width=420,height=720'),
-      );
+      const verTicket = () =>
+        window.open(`/ticket.html?id=${encodeURIComponent(venta.id)}&imprimir=1`, '_blank', 'width=420,height=720');
+      if (conImpresora) {
+        // Impresora de tickets: sale sola al cobrar (y abre el cajón si es en efectivo).
+        imprimirEnImpresora(venta, exito.querySelector('#estado-impresion'), { abrirCajon: t.metodo === 'efectivo' });
+        exito.querySelector('#ver-ticket').addEventListener('click', () =>
+          imprimirEnImpresora(venta, exito.querySelector('#estado-impresion'), { abrirCajon: false }));
+      } else {
+        exito.querySelector('#ver-ticket').addEventListener('click', verTicket);
+      }
       exito.querySelector('#nueva').addEventListener('click', nuevaVenta);
       exito.querySelector('#nueva').focus();
     } catch (err) {
@@ -446,6 +456,25 @@ export async function render(el, { esAdmin, config, senal, ctx }) {
     } finally {
       cobrando = false;
       $('#cobrar').disabled = bloqueada;
+    }
+  }
+
+  /**
+   * Manda el ticket a la impresora de tickets. Si falla, lo dice y ofrece
+   * imprimirlo desde el navegador: la venta ya quedó guardada.
+   */
+  async function imprimirEnImpresora(venta, estado, { abrirCajon }) {
+    if (!estado) return;
+    estado.className = 'muted';
+    estado.textContent = 'Imprimiendo ticket…';
+    try {
+      const r = await api('POST', `/api/equipo/ventas/${encodeURIComponent(venta.id)}/imprimir`, { abrirCajon });
+      estado.textContent = r.cajon_abierto ? 'Ticket impreso. Cajón abierto.' : 'Ticket impreso.';
+    } catch (err) {
+      estado.className = 'error-form';
+      estado.innerHTML = `${esc(err.message)} <button type="button" class="chico">Imprimir desde el navegador</button>`;
+      estado.querySelector('button').addEventListener('click', () =>
+        window.open(`/ticket.html?id=${encodeURIComponent(venta.id)}&imprimir=1`, '_blank', 'width=420,height=720'));
     }
   }
 

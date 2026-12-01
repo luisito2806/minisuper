@@ -15,6 +15,7 @@ import nominaRouter from './nomina.router.js';
 import mantenimientoRouter from './mantenimiento.router.js';
 import excelRouter from './excel.router.js';
 import sincronizacionRouter from './sincronizacion.router.js';
+import equipoRouter from './equipo.router.js';
 import configuracionController from '../controllers/configuracion.controller.js';
 import { requiereSesion } from '../middlewares/auth.middleware.js';
 
@@ -42,6 +43,7 @@ function routesApi(app) {
     router.use('/mantenimiento', requiereSesion, mantenimientoRouter);
     router.use('/excel', requiereSesion, excelRouter);
     router.use('/sincronizacion', requiereSesion, sincronizacionRouter);
+    router.use('/equipo', requiereSesion, equipoRouter);
 
     router.use((req, res) => {
         res.status(404).send({ success: false, message: 'Ruta no encontrada.' });

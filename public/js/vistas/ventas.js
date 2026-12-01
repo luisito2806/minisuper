@@ -3,7 +3,8 @@
 // defecto (filtro "Estado").
 import { METODOS, api, aviso, cantidad, descargar, esc, etiquetaEstado, fechaHora, hoy, moneda, nombreMetodo } from '../comun.js';
 
-export async function render(el, { esAdmin, abrirDialogo, cerrarDialogo }) {
+export async function render(el, { esAdmin, abrirDialogo, cerrarDialogo, ctx }) {
+  const conImpresora = Boolean(ctx?.config?.impresora_conexion) && ctx.config.impresora_conexion !== 'navegador';
   el.innerHTML = `
     <section class="panel">
       <div class="encabezado">
@@ -139,6 +140,7 @@ export async function render(el, { esAdmin, abrirDialogo, cerrarDialogo }) {
         Motivo: ${esc(v.motivo_cancelacion)}</p>` : ''}
       <div class="acciones">
         ${esAdmin && v.estado === 'completada' ? '<button type="button" id="cancelar" class="peligro">Cancelar venta</button>' : ''}
+        ${conImpresora ? '<button type="button" id="reimprimir">Reimprimir ticket</button>' : ''}
         <button type="button" id="ticket">Ver ticket</button>
         <button type="button" data-cerrar>Cerrar</button>
       </div>`);
@@ -147,6 +149,15 @@ export async function render(el, { esAdmin, abrirDialogo, cerrarDialogo }) {
       window.open(`/ticket.html?id=${encodeURIComponent(v.id)}`, '_blank', 'width=420,height=720'),
     );
     d.querySelector('#cancelar')?.addEventListener('click', () => cancelar(v));
+    // Reimprimir nunca abre el cajón.
+    d.querySelector('#reimprimir')?.addEventListener('click', async () => {
+      try {
+        await api('POST', `/api/equipo/ventas/${encodeURIComponent(v.id)}/imprimir`, { abrirCajon: false });
+        aviso(`Ticket ${v.folio} enviado a la impresora.`);
+      } catch (err) {
+        aviso(err.message, 'error');
+      }
+    });
   }
 
   form.addEventListener('submit', (e) => {

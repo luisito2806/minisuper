@@ -9,7 +9,7 @@ Estas instrucciones describen el alcance inicial (MVP). Antes de implementar, re
 ## Decisiones tomadas
 
 - Aplicación web con Node.js + Express; base de datos PostgreSQL administrada con pgAdmin.
-- Estructura y base de datos según el proyecto guía `biblioteca`: modelos de Sequelize (`src/models`), tablas creadas con `sequelize.sync({ alter: true })` al arrancar (sin scripts SQL), variables `DB_*` y capas routers → controllers → services.
+- Estructura y base de datos según el proyecto guía `biblioteca`: modelos de Sequelize (`src/models`), tablas creadas desde los modelos al arrancar y cambios posteriores como migraciones con nombre (`src/migraciones/`, sin scripts SQL sueltos), variables `DB_*` y capas routers → controllers → services.
 - Fase 1 (MVP): 8 tablas: `usuarios`, `categorias`, `productos`, `proveedores`, `ventas`, `detalle_ventas`, `compras`, `detalle_compras` (ver `MiniSuper-8-Tablas.html`).
 - Fase 2 (implementada): 4 tablas más: `configuracion`, `sesiones_caja`, `movimientos_caja`, `movimientos_inventario`. Cubre caja (sección 6), historial y ajustes manuales de inventario, configuración (sección 8), política de sobreventa, precios con o sin IVA y cancelación de compras.
 - Tasa de IVA por producto; un método de pago por venta.

@@ -81,7 +81,7 @@ New-Item -ItemType Directory -Force (Join-Path $app 'scripts') | Out-Null
 Copy-Item (Join-Path $raiz 'scripts\configurar-equipo.js') (Join-Path $app 'scripts')
 # cmd y wscript necesitan fin de linea CRLF: Set-Content lo garantiza aunque
 # el archivo del proyecto haya quedado con LF.
-foreach ($archivo in 'servidor.cmd', 'abrir.vbs') {
+foreach ($archivo in 'servidor.cmd', 'abrir.vbs', 'certificado-tailscale.ps1') {
     Get-Content (Join-Path $raiz "scripts\$archivo") | Set-Content -Encoding ascii (Join-Path $app "scripts\$archivo")
 }
 Push-Location $app

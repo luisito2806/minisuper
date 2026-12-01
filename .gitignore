@@ -4,3 +4,5 @@ node_modules/
 respaldos/
 logs/
 instalador/salida/
+playwright-report/
+test-results/

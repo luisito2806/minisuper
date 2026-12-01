@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { crearApp } from './src/app.js';
@@ -28,10 +30,11 @@ const automatico = process.env.RESPALDO_AUTOMATICO !== 'false';
  * programa) se hace un respaldo. Si no se puede, el servidor no arranca y
  * la base queda intacta, salvo ACTUALIZAR_SIN_RESPALDO=true en .env.
  */
-async function respaldoAntesDeActualizar() {
+async function respaldoAntesDeActualizar(pendientes = []) {
+  console.log(`Migraciones pendientes: ${pendientes.join(', ')}`);
   const reciente = listarRespaldos()[0];
   if (reciente && Date.now() - reciente.fecha.getTime() < 10 * 60 * 1000) return; // ya hay uno de hace minutos
-  console.log('Los modelos cambiaron: respaldo antes de actualizar las tablas…');
+  console.log('Respaldo antes de actualizar las tablas…');
   try {
     const r = await respaldar();
     console.log(`Respaldo creado: respaldos/${r.nombre}`);
@@ -58,8 +61,9 @@ try {
   // El respaldo del día se hace ANTES de tocar las tablas: si algo sale
   // mal, se puede restaurar desde pgAdmin.
   if (automatico) await respaldoDelDia();
-  // Crea las 14 tablas o las actualiza si cambiaron los modelos, más las
-  // restricciones, los disparadores y los datos iniciales.
+  // Aplica las migraciones pendientes (crea o actualiza las tablas), revisa
+  // que la base coincida con los modelos y asegura las restricciones, los
+  // disparadores y los datos iniciales.
   await prepararBaseDeDatos({
     datosDePrueba: process.env.DATOS_DE_PRUEBA === 'true',
     antesDeActualizar: respaldoAntesDeActualizar,
@@ -80,14 +84,70 @@ const app = crearApp({ secreto, detrasDeProxy: publicada || process.env.DETRAS_D
 // otra (Tailscale o la red local) pon HOST=0.0.0.0 en .env.
 const HOST = process.env.HOST || (publicada ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, HOST, () => {
-  console.log(`Server is running on port ${PORT} → http://localhost:${PORT}`);
-  if (HOST !== '127.0.0.1' && HOST !== 'localhost') console.log(`Acepta conexiones de otras computadoras (HOST=${HOST}).`);
+const soloLocal = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
+
+function falloAlEscuchar(puerto) {
+  return (error) => {
+    console.error(error.code === 'EADDRINUSE'
+      ? `El puerto ${puerto} ya está en uso: probablemente el Mini Súper ya está abierto.`
+      : `No se pudo abrir el servidor: ${error.message}`);
+    process.exit(1);
+  };
+}
+
+function alArrancar() {
   // Envío a la nube cada minuto, solo si SYNC_URL y SYNC_TOKEN están en .env.
   if (iniciarSincronizacionAutomatica()) console.log(`Sincronización con la nube activa (${process.env.SYNC_URL}).`);
-}).on('error', (error) => {
-  console.error(error.code === 'EADDRINUSE'
-    ? `El puerto ${PORT} ya está en uso: probablemente el Mini Súper ya está abierto.`
-    : `No se pudo abrir el servidor: ${error.message}`);
-  process.exit(1);
-});
+}
+
+/**
+ * HTTPS (HTTPS_CERT y HTTPS_KEY en .env, por ejemplo el certificado que da
+ * Tailscale con scripts/certificado-tailscale.ps1): las demás computadoras
+ * entran cifrado por HTTPS_PORT (3443) y el HTTP normal queda solo para
+ * esta computadora (el icono del escritorio sigue funcionando).
+ */
+const certificado = process.env.HTTPS_CERT;
+const llave = process.env.HTTPS_KEY;
+if (certificado || llave) {
+  let leer;
+  try {
+    leer = () => ({ cert: fs.readFileSync(certificado), key: fs.readFileSync(llave) });
+    leer();
+  } catch (error) {
+    console.error(`No se pudo leer el certificado HTTPS (HTTPS_CERT y HTTPS_KEY en .env): ${error.message}`);
+    process.exit(1);
+  }
+  const HTTPS_PORT = Number(process.env.HTTPS_PORT) || 3443;
+  const seguro = https.createServer(leer(), app);
+  seguro.listen(HTTPS_PORT, HOST, () => {
+    console.log(`HTTPS activo en el puerto ${HTTPS_PORT}${process.env.HTTPS_NOMBRE ? ` → https://${process.env.HTTPS_NOMBRE}:${HTTPS_PORT}` : ''}`);
+  }).on('error', falloAlEscuchar(HTTPS_PORT));
+  // El certificado de Tailscale dura 90 días y se renueva con una tarea
+  // programada: cada hora se vuelve a leer, sin reiniciar el servidor.
+  let ultimo = fs.statSync(certificado).mtimeMs;
+  setInterval(() => {
+    try {
+      const actual = fs.statSync(certificado).mtimeMs;
+      if (actual !== ultimo) {
+        seguro.setSecureContext(leer());
+        ultimo = actual;
+        console.log('Certificado HTTPS renovado.');
+      }
+    } catch (error) {
+      console.error(`No se pudo renovar el certificado HTTPS: ${error.message}`);
+    }
+  }, 60 * 60 * 1000).unref();
+  app.listen(PORT, '127.0.0.1', () => {
+    console.log(`Server is running on port ${PORT} → http://localhost:${PORT} (solo esta computadora)`);
+    alArrancar();
+  }).on('error', falloAlEscuchar(PORT));
+} else {
+  app.listen(PORT, HOST, () => {
+    console.log(`Server is running on port ${PORT} → http://localhost:${PORT}`);
+    if (!soloLocal) {
+      console.log(`Acepta conexiones de otras computadoras (HOST=${HOST}).`);
+      if (!publicada) console.warn('Aviso: las otras computadoras entran por HTTP sin cifrar. Configura HTTPS (ver INSTALACION.md).');
+    }
+    alArrancar();
+  }).on('error', falloAlEscuchar(PORT));
+}

@@ -72,6 +72,11 @@ const RESTRICCIONES = [
         "cardinality(metodos_pago) >= 1 AND metodos_pago <@ '{efectivo,credito}'::varchar[]"],
     ['configuracion', 'configuracion_tasa_valida', 'tasa_iva_predeterminada >= 0 AND tasa_iva_predeterminada < 1'],
     ['configuracion', 'configuracion_ticket_ancho_valido', "ticket_ancho IN ('58', '80')"],
+    ['configuracion', 'configuracion_impresora_conexion_valida',
+        "impresora_conexion IN ('navegador', 'red', 'windows', 'archivo')"],
+    ['configuracion', 'configuracion_impresora_con_destino',
+        "impresora_conexion = 'navegador' OR length(trim(coalesce(impresora_destino, ''))) > 0"],
+    ['configuracion', 'configuracion_cajon_pin_valido', 'cajon_pin IN (2, 5)'],
 
     // caja
     ['sesiones_caja', 'sesiones_caja_estado_valido', "estado IN ('abierta', 'cerrada')"],
@@ -126,8 +131,9 @@ export async function migrar(sequelize) {
 
 /**
  * Sequelize 6 con sync({ alter: true }) vuelve a crear las llaves
- * foráneas en cada arranque (productos_categoria_id_fkey1, …fkey2, …).
- * Aquí se borran las copias y se deja una sola de cada una.
+ * foráneas (productos_categoria_id_fkey1, …fkey2, …). Ya solo se usa una
+ * vez, en la migración base de una instalación anterior; aquí se borran
+ * las copias que hayan quedado y se deja una sola de cada una.
  */
 export async function quitarLlavesDuplicadas(sequelize) {
     const llaves = await sequelize.query(

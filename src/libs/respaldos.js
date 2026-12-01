@@ -85,6 +85,8 @@ export async function respaldar() {
         '-p', String(process.env.DB_PORT || 5432),
         '-U', process.env.DB_USER || 'postgres',
         '-F', 'c',
+        // Las sesiones abiertas no se respaldan (son temporales y dan acceso).
+        '--exclude-table-data=sesiones_web',
         '-f', destino,
         process.env.DB_NAME,
     ];

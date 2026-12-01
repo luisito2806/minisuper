@@ -3,7 +3,8 @@ import { ErrorApp } from '../libs/errores.js';
 import { aTexto } from '../libs/dinero.js';
 import * as v from '../libs/validar.js';
 import { METODOS_PAGO } from '../models/ventas.model.js';
-import { FORMATOS_FECHA } from '../models/configuracion.model.js';
+import { CONEXIONES_IMPRESORA, FORMATOS_FECHA } from '../models/configuracion.model.js';
+import { separarDireccion } from '../libs/impresora.js';
 
 class configuracionService {
     constructor() {}
@@ -52,7 +53,9 @@ class configuracionService {
         }
 
         const model = await models.Configuracion.findByPk(1);
+        const impresora = this.validarImpresora(data, model);
         const res = await model.update({
+            ...impresora,
             nombre_tienda: v.texto(data.nombre_tienda, 'nombre de la tienda', { max: 120, requerido: true }),
             direccion: v.texto(data.direccion, 'dirección', { max: 255 }),
             telefono: v.texto(data.telefono, 'teléfono', { max: 30 }),
@@ -75,6 +78,32 @@ class configuracionService {
             actualizado_por: usuario.id,
         });
         return (await res.reload()).toJSON();
+    }
+
+    /**
+     * Impresora de tickets y cajón. Los campos que no vienen conservan su
+     * valor (pantallas o integraciones que aún no los conocen).
+     */
+    validarImpresora(data, actual) {
+        const conexion = v.opcion(data.impresora_conexion ?? actual.impresora_conexion, 'conexión de la impresora', CONEXIONES_IMPRESORA);
+        let destino = data.impresora_destino === undefined
+            ? actual.impresora_destino
+            : v.texto(data.impresora_destino, 'impresora', { max: 255 });
+        if (conexion === 'navegador') {
+            destino = destino ?? null;
+        } else {
+            if (!destino) throw new ErrorApp(400, 'Indica la impresora: dirección IP, nombre en Windows o ruta.');
+            if (conexion === 'red') separarDireccion(destino);
+        }
+        const pin = data.cajon_pin === undefined ? actual.cajon_pin : Number(data.cajon_pin);
+        if (![2, 5].includes(pin)) throw new ErrorApp(400, 'El conector del cajón debe ser 2 o 5.');
+        return {
+            impresora_conexion: conexion,
+            impresora_destino: destino,
+            impresora_cortar: v.booleano(data.impresora_cortar, 'cortar el papel', actual.impresora_cortar),
+            cajon_abrir_efectivo: v.booleano(data.cajon_abrir_efectivo, 'abrir el cajón al cobrar en efectivo', actual.cajon_abrir_efectivo),
+            cajon_pin: pin,
+        };
     }
 }
 

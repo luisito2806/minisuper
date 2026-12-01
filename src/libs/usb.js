@@ -30,12 +30,17 @@ export function listarUnidades() {
     });
 }
 
+/** Letra de unidad de Windows (E:). */
+export function validarUnidad(unidad) {
+    if (typeof unidad !== 'string' || !/^[A-Z]:$/i.test(unidad)) throw new ErrorApp(400, 'Unidad USB inválida.');
+}
+
 /**
  * Copia archivos a <unidad>\MiniSuper\<fecha>\.
  *   archivos: [{ nombre, ruta }] o [{ nombre, contenido: Buffer }]
  */
 export async function copiarAUnidad(unidad, archivos) {
-    if (typeof unidad !== 'string' || !/^[A-Z]:$/i.test(unidad)) throw new ErrorApp(400, 'Unidad USB inválida.');
+    validarUnidad(unidad);
     const conectadas = await listarUnidades();
     if (!conectadas.some((u) => u.unidad.toUpperCase() === unidad.toUpperCase())) {
         throw new ErrorApp(404, `No se encontró la memoria USB ${unidad}. Conéctala y vuelve a intentar.`);
@@ -55,14 +60,14 @@ export async function copiarAUnidad(unidad, archivos) {
 }
 
 /** Direcciones IPv4 de esta computadora (para entrar desde otra). Tailscale usa 100.64.0.0/10. */
-export function direccionesRed(puerto) {
+export function direccionesRed(puerto, protocolo = 'http') {
     const lista = [];
     for (const [interfaz, dirs] of Object.entries(os.networkInterfaces())) {
         for (const d of dirs ?? []) {
             if (d.family !== 'IPv4' || d.internal) continue;
             const [a, b] = d.address.split('.').map(Number);
             const tailscale = a === 100 && b >= 64 && b <= 127;
-            lista.push({ interfaz, direccion: d.address, url: `http://${d.address}:${puerto}`, tailscale });
+            lista.push({ interfaz, direccion: d.address, url: `${protocolo}://${d.address}:${puerto}`, tailscale });
         }
     }
     return { equipo: os.hostname(), direcciones: lista.sort((x, y) => Number(y.tailscale) - Number(x.tailscale)) };

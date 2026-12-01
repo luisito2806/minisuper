@@ -2,7 +2,7 @@ import sincronizacionService from '../services/sincronizacion.service.js';
 import mantenimientoService from '../services/mantenimiento.service.js';
 import { ErrorApp, manejarError } from '../libs/errores.js';
 import { listarRespaldos, CARPETA } from '../libs/respaldos.js';
-import { copiarAUnidad, direccionesRed, listarUnidades } from '../libs/usb.js';
+import { copiarAUnidad, direccionesRed, listarUnidades, validarUnidad } from '../libs/usb.js';
 import path from 'node:path';
 
 const service = new sincronizacionService();
@@ -59,6 +59,8 @@ const getUsb = async (req, res) => {
  */
 const copiarUsb = async (req, res) => {
     try {
+        // Primero la unidad: con una inválida no se genera ni respalda nada.
+        validarUnidad(req.body.unidad);
         const archivos = [];
         if (req.body.respaldo !== false) {
             let ultimo = listarRespaldos()[0];
@@ -89,7 +91,18 @@ const getRed = async (req, res) => {
         // Con HOST=127.0.0.1 (lo predeterminado) nadie más puede entrar.
         const host = process.env.HOST || '127.0.0.1';
         const enRed = !['127.0.0.1', 'localhost', '::1'].includes(host);
-        res.json({ ...direccionesRed(process.env.PORT || 3000), en_red: enRed });
+        // Con HTTPS las demás computadoras entran por el puerto HTTPS (cifrado)
+        // y el HTTP normal queda solo para esta computadora.
+        const conHttps = Boolean(process.env.HTTPS_CERT && process.env.HTTPS_KEY);
+        const puertoHttps = Number(process.env.HTTPS_PORT) || 3443;
+        const red = direccionesRed(conHttps ? puertoHttps : process.env.PORT || 3000, conHttps ? 'https' : 'http');
+        res.json({
+            ...red,
+            en_red: enRed,
+            https: conHttps,
+            // Dirección con el nombre del certificado (la que no da aviso en el navegador).
+            segura: conHttps && process.env.HTTPS_NOMBRE ? `https://${process.env.HTTPS_NOMBRE}:${puertoHttps}` : null,
+        });
     } catch (error) {
         manejarError(res, error);
     }

@@ -1,11 +1,11 @@
 # Mini Súper
 
-Aplicación web para administrar un mini súper: punto de venta (efectivo y crédito por nómina), caja, productos, inventario con historial y conteo físico, compras, proveedores, trabajadores y nómina, usuarios, reportes con utilidad, Excel, respaldos y configuración.
+Aplicación web para administrar un mini súper: punto de venta (efectivo y crédito por nómina) con impresora de tickets y cajón de dinero, caja, productos, inventario con historial y conteo físico, compras, proveedores, trabajadores y nómina, usuarios, reportes con utilidad, Excel, respaldos y configuración.
 
 Está hecha con **Node.js + Express + Sequelize + PostgreSQL** (administrable con pgAdmin) + exceljs y sigue la misma estructura que el proyecto guía `biblioteca`:
 
 - Cada tabla es un **modelo de Sequelize**.
-- Las tablas se crean solas al arrancar el servidor (`sequelize.sync({ alter: true })`). En los arranques siguientes solo se vuelven a revisar si cambió algún modelo, y antes se hace un respaldo.
+- Las tablas se crean solas al arrancar el servidor y cada cambio posterior es una **migración** con nombre que se aplica una sola vez (con respaldo antes). Ver [Migraciones](#migraciones).
 - La API está organizada en **routers → controllers → services**.
 
 Especificación: [MiniSuper-Instrucciones.md](MiniSuper-Instrucciones.md)
@@ -101,8 +101,9 @@ Para una tienda real no uses Render para la tienda: instálala en su computadora
    | `HOST` | `127.0.0.1` (predeterminado): solo se entra desde esta computadora. `0.0.0.0`: también desde otras (Tailscale o red local) |
    | `RESPALDO_AUTOMATICO` | Opcional. `false` desactiva el respaldo diario automático |
    | `PG_DUMP` | Opcional. Ruta de `pg_dump` si no se encuentra sola (en Windows se busca en `C:\Program Files\PostgreSQL\<versión>\bin`) |
-   | `ACTUALIZAR_ESQUEMA` | Opcional. `true` fuerza revisar las tablas con `sync({ alter: true })` aunque los modelos no hayan cambiado |
-   | `ACTUALIZAR_SIN_RESPALDO` | Opcional y riesgoso. `true` actualiza las tablas aunque falle el respaldo previo |
+   | `ACTUALIZAR_SIN_RESPALDO` | Opcional y riesgoso. `true` aplica las migraciones aunque falle el respaldo previo |
+   | `HTTPS_CERT`, `HTTPS_KEY` | Opcional. Certificado y llave para entrar cifrado desde otras computadoras (ver [INSTALACION.md](INSTALACION.md), paso 2). Con ellos, HTTP queda solo para esta computadora |
+   | `HTTPS_PORT`, `HTTPS_NOMBRE` | Opcional. Puerto HTTPS (predeterminado `3443`) y nombre del certificado (para mostrar la dirección en Configuración) |
 
 4. Ejecuta:
 
@@ -113,7 +114,7 @@ Para una tienda real no uses Render para la tienda: instálala en su computadora
    npm start
    ```
 
-   Al arrancar, la aplicación hace el respaldo del día y después crea o actualiza las 14 tablas, sus relaciones y restricciones, la configuración y los usuarios iniciales. En pgAdmin aparecen en `minisuper` → **Schemas** → **public** → **Tables** (presiona F5 para actualizar).
+   Al arrancar, la aplicación hace el respaldo del día y después aplica las migraciones pendientes (la primera vez crea las 15 tablas), sus relaciones y restricciones, la configuración y los usuarios iniciales. En pgAdmin aparecen en `minisuper` → **Schemas** → **public** → **Tables** (presiona F5 para actualizar).
 5. Entra a http://localhost:3000. La primera vez el sistema te pide **cambiar la contraseña inicial** (lo mismo con `cajero`). Luego llena los datos de la tienda en **Configuración**.
 
 Para ver el diagrama entidad-relación en pgAdmin: clic derecho en la base `minisuper` → **ERD For Database**.
@@ -125,12 +126,16 @@ server.js                    Arranque: conecta, sincroniza tablas y levanta Expr
 src/
   app.js                     Configuración de Express (sesión, seguridad, archivos)
   libs/
-    sequelize.js             Conexión (variables DB_*), modelos y sync
+    sequelize.js             Conexión (variables DB_*), modelos y preparación de la base al arrancar
+    migraciones.js           Motor de migraciones y revisión de que la base coincida con los modelos
+    almacen-sesiones.js      Sesiones de inicio de sesión guardadas en PostgreSQL
+    escpos.js, impresora.js  Ticket en comandos ESC/POS y envío a la impresora (red, Windows o archivo)
     restricciones.js         Reglas CHECK, migraciones y limpieza de llaves duplicadas
     respaldos.js             Respaldos con pg_dump (diario, manual y antes de depurar)
     excel.js                 Generar y leer archivos .xlsx (exceljs)
     semilla.js               Datos iniciales (solo si la base está vacía)
     dinero.js, validar.js, errores.js, fechas.js
+  migraciones/index.js       Lista de migraciones (cada cambio a las tablas, en orden)
   models/                    Un archivo por tabla + index.js (setupModels y relaciones)
   services/                  Lógica: create / find / findOne / update / delete …
   controllers/               get / getById / create / update / _delete …
@@ -144,6 +149,7 @@ scripts/instalar-tienda.ps1  Instalación manual en la tienda (con PostgreSQL y 
 scripts/configurar-equipo.js Lo ejecuta MiniSuper-Setup.exe: base, servicio de PostgreSQL, tarea y .env
 scripts/servidor.cmd         Mantiene el servidor corriendo (lo reinicia si se cae)
 scripts/abrir.vbs            Icono del escritorio: espera al servidor y abre la app en Edge
+scripts/certificado-tailscale.ps1  Activa HTTPS con el certificado de Tailscale (y lo renueva cada semana)
 instalador/empaquetar.ps1    Arma MiniSuper-Setup.exe (Node + PostgreSQL + app, sin internet en la tienda)
 instalador/MiniSuper.iss     Script de Inno Setup del instalador
 nube/                        Panel en la nube (aplicación aparte, solo consulta)
@@ -156,15 +162,27 @@ Es el mismo procedimiento que en biblioteca:
 
 1. Crea `src/models/<nombre>.model.js` con la clase `extends Model`, su `Schema` y su `config()`.
 2. Regístralo en `src/models/index.js` (`X.init(XSchema, X.config(sequelize))`) y define sus relaciones.
-3. Crea su `service`, su `controller` y su `router`, y agrega el router en `src/routers/index.js`.
-4. Reinicia el servidor: la tabla aparece sola en pgAdmin.
+3. Agrega su migración al final de [src/migraciones/index.js](src/migraciones/index.js) (por ejemplo `subir: ({ db }) => db.models.X.sync()`).
+4. Crea su `service`, su `controller` y su `router`, y agrega el router en `src/routers/index.js`.
+5. Reinicia el servidor: la tabla aparece sola en pgAdmin.
+
+### Migraciones
+
+Antes, el arranque usaba `sync({ alter: true })` cada vez que cambiaba un modelo. Si se **renombraba** una columna, Sequelize borraba la vieja y creaba una nueva vacía. Ahora cada cambio es un paso con nombre en [src/migraciones/index.js](src/migraciones/index.js):
+
+- Se aplica **una sola vez**, en orden, y queda anotado en la tabla `migraciones` (se ve en pgAdmin).
+- Antes de aplicar pasos pendientes en una base con datos, el servidor hace un **respaldo**. Si el respaldo o un paso fallan, el servidor no arranca y el siguiente arranque lo reintenta.
+- Al terminar, el arranque **revisa que la base tenga todas las columnas de los modelos**. Si a alguien se le olvidó la migración, el servidor no arranca y dice qué falta (por ejemplo `configuracion.cajon_pin`), en lugar de fallar a media venta.
+- Para cambiar una tabla: cambia el modelo y agrega al final un paso que use `agregarColumna()` o `renombrarColumna()` de [src/libs/migraciones.js](src/libs/migraciones.js). Ambos conservan los datos y se pueden repetir sin daño. Nunca cambies un paso que ya se publicó.
+- Una base de una versión anterior (sin la tabla `migraciones`) se pone al día una sola vez con el primer paso, que usa por última vez `sync({ alter: true })`.
 
 ### Diferencias con biblioteca, y por qué
 
 - **El dinero usa `DECIMAL`, no `DOUBLE`.** Con `DOUBLE`, operaciones como `0.1 + 0.2` no dan exacto.
 - **Restricciones en la base.** Sequelize no crea restricciones `CHECK`, así que [restricciones.js](src/libs/restricciones.js) las agrega después del `sync`. Así las reglas (no negativos, totales que cuadran, una sola caja abierta, venta a crédito con trabajador, etc.) se cumplen aunque alguien edite desde pgAdmin.
-- **Llaves foráneas duplicadas.** `sync({ alter: true })` de Sequelize 6 vuelve a crear las llaves foráneas en cada arranque (`…_fkey1`, `…_fkey2`). [restricciones.js](src/libs/restricciones.js) borra las copias después del `sync`.
-- **Unicidad con nombre.** Los campos únicos se declaran como índices con nombre. Así `sync({ alter: true })` no los duplica en cada arranque, cosa que pasa con `unique: true`.
+- **Migraciones en lugar de `sync({ alter: true })` en cada arranque.** Ver [Migraciones](#migraciones). La única vez que se usa `alter` (al poner al día una base anterior), [restricciones.js](src/libs/restricciones.js) borra las llaves foráneas duplicadas que crea Sequelize 6 (`…_fkey1`, `…_fkey2`).
+- **Unicidad con nombre.** Los campos únicos se declaran como índices con nombre, para que Sequelize no los duplique.
+- **Sesiones en la base.** Las sesiones de inicio de sesión se guardan en la tabla `sesiones_web` (no en la memoria del servidor): reiniciar el servidor o la computadora no saca a nadie.
 - **`DELETE` desactiva el registro** (`activo = false`) en lugar de borrarlo, para conservar el historial. Las ventas y las compras se cancelan con motivo; las ventas se borran de verdad solo con la depuración anual.
 - **Altas y errores.** Las altas responden `{ success: true, data }` y los errores `{ success: false, message }`, como en biblioteca, pero con el código HTTP correcto (400, 401, 403, 404, 409) en lugar de siempre 500.
 - **Módulos.** El proyecto usa `import` en lugar de `require`, porque el navegador comparte el archivo `dinero.js` con el servidor.
@@ -181,7 +199,7 @@ Es el mismo procedimiento que en biblioteca:
 
 ## Tablas
 
-La base `minisuper` lleva **14 tablas**. Todas se crean solas desde los modelos de [src/models/](src/models/) al arrancar el servidor.
+La base `minisuper` lleva **15 tablas** de los modelos de [src/models/](src/models/), más la tabla `migraciones` (los pasos ya aplicados). Todas se crean solas al arrancar el servidor.
 
 | # | Modelo | Tabla | Para qué sirve |
 |---|---|---|---|
@@ -199,6 +217,7 @@ La base `minisuper` lleva **14 tablas**. Todas se crean solas desde los modelos 
 | 12 | `MovimientosInventario` | `movimientos_inventario` | Historial de cada cambio de existencia |
 | 13 | `Trabajadores` | `trabajadores` | Quién compra a crédito (se le descuenta en nómina) |
 | 14 | `SyncPendientes` | `sync_pendientes` | Cambios por enviar a la nube (la llenan disparadores de PostgreSQL) |
+| 15 | `SesionesWeb` | `sesiones_web` | Sesiones de inicio de sesión (sobreviven a los reinicios) |
 
 ### Columnas de cada tabla
 
@@ -349,7 +368,11 @@ Notación: **PK** = llave primaria (entero autoincremental), **FK →** = llave 
 | `requiere_caja_abierta` | BOOLEAN | Predeterminado `true` |
 | `tienda_uuid` | UUID | Automático; identifica a la tienda ante la nube |
 | `actualizado_por` | INTEGER | FK → `usuarios.id`, opcional |
-| `esquema_huella` | VARCHAR(64) | Uso interno, opcional: huella de los modelos; si cambia, el arranque respalda y actualiza las tablas |
+| `impresora_conexion` | VARCHAR(10) | `navegador`, `red`, `windows` o `archivo`; predeterminado `navegador` |
+| `impresora_destino` | VARCHAR(255) | IP:puerto, nombre de la impresora en Windows o ruta; obligatorio si la conexión no es `navegador` |
+| `impresora_cortar` | BOOLEAN | Predeterminado `true` |
+| `cajon_abrir_efectivo` | BOOLEAN | Predeterminado `false`; abrir el cajón al cobrar en efectivo |
+| `cajon_pin` | SMALLINT | `2` o `5`; predeterminado `2` |
 | `actualizado_en` | Fecha y hora | Automático |
 
 #### 10. `sesiones_caja`
@@ -418,6 +441,16 @@ Notación: **PK** = llave primaria (entero autoincremental), **FK →** = llave 
 
 Único: (`entidad`, `entidad_id`).
 
+#### 15. `sesiones_web`
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `sid` | VARCHAR(255) | PK; identificador de la cookie `minisuper.sid` |
+| `datos` | JSONB | Lo que guarda la sesión (usuario y cookie) |
+| `expira` | Fecha y hora | Índice `sesiones_web_expira`; las vencidas se borran solas |
+
+Los respaldos no incluyen las filas de esta tabla (son temporales y dan acceso).
+
 ### Relaciones
 
 ```
@@ -444,6 +477,23 @@ El panel de [nube/](nube/) es otra aplicación, con **su propia base** y 7 tabla
 | `trabajadores` | (`tienda_id`, `id_local`) | `numero`, `nombre`, `area`, `activo` |
 | `ventas` | (`tienda_id`, `id_local`) | `folio`, `fecha`, `cajero`, `metodo_pago`, `trabajador_id`, `trabajador_numero`, `trabajador_nombre`, `subtotal`, `descuento`, `impuestos`, `total`, `costo`, `estado`, `cancelada_en`, `motivo_cancelacion`, `descontado_en`, `sesion_caja_id`, `partidas` (JSONB con los productos) |
 | `cajas` | (`tienda_id`, `id_local`) | `usuario`, `abierta_en`, `cerrada_en`, `estado`, `fondo_inicial`, `efectivo_esperado`, `monto_contado`, `diferencia`, `ventas_efectivo`, `ventas_credito`, `num_ventas`, `ingresos`, `retiros` |
+
+## Impresora de tickets y cajón de dinero
+
+En **Configuración → Impresora de tickets y cajón** se elige cómo está conectada una impresora térmica de tickets (ESC/POS, de 58 u 80 mm):
+
+| Conexión | Qué se escribe | Cómo se manda |
+|---|---|---|
+| Sin impresora de tickets | — | Ventana de impresión del navegador, como antes |
+| USB, instalada en Windows | El nombre de la impresora (botón *Buscar impresoras de Windows*) | En modo RAW con la API de impresión de Windows |
+| Por red | IP o IP:puerto (`192.168.1.50` o `192.168.1.50:9100`) | Directo por TCP |
+| Compartida o puerto | `\\localhost\Ticket` o `/dev/usb/lp0` | Se escriben los bytes en esa ruta |
+
+- **Al cobrar**, el ticket sale solo, sin la ventana de impresión. Si la impresora no responde, la venta ya quedó guardada y se ofrece imprimirlo desde el navegador.
+- **Cajón de dinero** (conectado a la impresora): se abre al cobrar en efectivo si está activo *Abrir el cajón al cobrar en efectivo*. Por seguridad solo se abre con una venta en efectivo recién cobrada en la caja abierta de quien la cobró; reimprimir un ticket, vender a crédito o imprimir una venta de otra caja no lo abre. En **Caja** está el botón *Abrir cajón* (solo con la caja propia abierta; queda en el registro del servidor).
+- **Reimprimir:** en **Ventas**, botón *Reimprimir ticket*.
+- **Pruebas:** *Imprimir prueba* y *Probar cajón* usan lo escrito en la pantalla aunque no se haya guardado. El ticket de prueba muestra el ancho del papel y los acentos.
+- El ticket impreso dice lo mismo que el del navegador. Los acentos y la ñ salen con la página de códigos PC850.
 
 ## IVA
 
@@ -486,7 +536,7 @@ El administrador cancela desde **Ventas** (botón *Cancelar* en cada fila o en e
 
 ## Respaldos y depuración (administrador, en Configuración)
 
-- **Respaldo automático** con `pg_dump` una vez al día, al arrancar (antes de actualizar las tablas) y cada hora revisa. Se guardan los últimos 30 en `respaldos/`. Botón *Respaldar ahora* y descarga de cada archivo.
+- **Respaldo automático** con `pg_dump` una vez al día, al arrancar (antes de aplicar migraciones) y cada hora revisa. Se guardan los últimos 30 en `respaldos/`. Botón *Respaldar ahora* y descarga de cada archivo.
 - **Borrar ventas de hace más de un año:** muestra cuántas se borrarían, hace un respaldo antes y pide escribir BORRAR. Borra ventas, partidas, su historial de inventario y cortes de caja de esas fechas. Las existencias no cambian (el historial viejo se resume en un renglón *saldo* por producto) y se conservan las ventas a crédito sin descontar.
 
 ## Pruebas
@@ -495,9 +545,12 @@ El administrador cancela desde **Ventas** (botón *Cancelar* en cada fila o en e
 npm test
 ```
 
-Las 76 pruebas corren contra PostgreSQL real (PGlite) con las tablas creadas por los modelos. Cubren:
+Las pruebas corren contra PostgreSQL real (PGlite) con las tablas creadas por las migraciones. En GitHub corren solas en cada cambio ([.github/workflows/pruebas.yml](.github/workflows/pruebas.yml)). Cubren:
 
 - Que reiniciar el servidor no duplique tablas, índices ni restricciones.
+- Migraciones: cada una se aplica una sola vez con respaldo antes, una base anterior se pone al día, renombrar conserva los datos y el arranque se detiene si falta una columna.
+- Sesiones que siguen activas después de reiniciar el servidor, y que cerrar sesión o vencer las invalida.
+- Impresora de tickets y cajón con una impresora de red simulada: ticket con acentos, cuándo se abre el cajón y cuándo no, impresora apagada.
 - Que las reglas se cumplan aunque se inserte desde pgAdmin.
 - Permisos por rol, probados con llamadas directas a la API.
 - Cálculos de dinero, con IVA incluido y sin IVA.
@@ -512,6 +565,16 @@ Las 76 pruebas corren contra PostgreSQL real (PGlite) con las tablas creadas por
 - Conteo físico, lista de compra, utilidad y Excel (exportar e importar).
 - Sincronización con la nube por internet y por USB, sin duplicar ni perder cambios ([test/nube.test.js](test/nube.test.js)).
 - Las tres formas de manejar el IVA.
+
+### Pruebas de navegador
+
+```bash
+npm install --no-save @playwright/test@1   # una vez
+npx playwright install chromium             # una vez
+npm run e2e
+```
+
+[Playwright](https://playwright.dev) abre la demostración en Chromium y usa la aplicación como una persona ([e2e/](e2e/)): entrar y salir, cada sección con cada rol tocando sus botones, vender en efectivo y a crédito, el ticket, la caja, crear y vender un producto, cancelar una venta, la configuración y la impresora de tickets con el cajón (con una impresora de red simulada). También llenan los formularios completos y las acciones que cierran o borran algo: proveedores con cambio de precios, compras con el lector y su cancelación, trabajadores con compra a crédito y liquidación de nómina, un usuario nuevo de principio a fin (contraseña obligatoria, Mi cuenta, abrir y cerrar caja, desactivarlo), importar productos y trabajadores de Excel, el conteo físico con la hoja de Excel, copiar a USB y borrar ventas viejas. Cada prueba falla si aparece un error de JavaScript o el servidor responde con error 500. También corren solas en GitHub.
 
 ## Permisos
 
@@ -554,7 +617,6 @@ pg_restore -h localhost -U postgres -d minisuper --clean --if-exists respaldos/m
 
 ## Limitaciones
 
-- **Sesiones en memoria.** Las sesiones se guardan en la memoria del servidor: al reiniciarlo hay que volver a iniciar sesión.
-- **Sin integración con equipo.** No hay integración con impresoras, lectores ni terminales de pago. El ticket se imprime desde el navegador. Un lector de código de barras que funcione como teclado sí funciona.
-- **Solo en esta computadora.** El servidor escucha en `127.0.0.1` y el acceso es por HTTP. Para usarlo desde otras computadoras pon `HOST=0.0.0.0` y usa una red de confianza (Tailscale), nunca el puerto abierto a internet.
-- **`sync({ alter: true })` en lugar de migraciones.** Es cómodo, como en biblioteca, pero si **renombras** una columna en un modelo, Sequelize borra la vieja y crea una nueva vacía. El arranque hace un respaldo antes de actualizar las tablas; aun así, para renombrar copia los datos a mano o restaura el respaldo.
+- **Terminal de pago:** el cobro con tarjeta no está integrado (la tienda vende en efectivo y a crédito por nómina).
+- **Báscula:** los productos por kg se capturan a mano (o con un lector de código de barras que funcione como teclado).
+- **HTTPS en la red local sin Tailscale:** hay que poner un certificado propio en `HTTPS_CERT` y `HTTPS_KEY`; con Tailscale lo hace `scripts/certificado-tailscale.ps1`.
