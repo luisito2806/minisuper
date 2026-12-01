@@ -19,7 +19,7 @@ test.describe('punto de venta (cajero)', () => {
   test('venta en efectivo: total, cambio y venta registrada', async ({ page }) => {
     const p = await productoConExistencia(page);
     await agregarProducto(page, p.codigo);
-    await expect(page.locator('#lineas tr')).toHaveCount(1);
+    await expect(page.locator('#lineas tr[data-id]')).toHaveCount(1);
     await expect(page.locator('#lineas')).toContainText(p.nombre);
     await page.locator('#recibido').fill('1000');
     await expect(page.locator('#cambio')).not.toHaveText('$0.00');
@@ -29,7 +29,7 @@ test.describe('punto de venta (cajero)', () => {
     await expect(exito.locator('.folio')).toHaveText(/^V-\d{6}$/);
     // "Nueva venta" deja la pantalla lista otra vez.
     await exito.getByRole('button', { name: /Nueva venta/ }).click();
-    await expect(page.locator('#lineas tr')).toHaveCount(0);
+    await expect(page.locator('#lineas tr[data-id]')).toHaveCount(0);
     await expect(page.locator('#buscar')).toBeFocused();
   });
 
@@ -50,7 +50,7 @@ test.describe('punto de venta (cajero)', () => {
     await page.locator('#buscar').press('Enter');
     const opcion = page.locator('#resultados button:not([disabled])').first();
     if (await opcion.count()) await opcion.click(); // varias coincidencias
-    await expect(page.locator('#lineas tr').first()).toBeVisible();
+    await expect(page.locator('#lineas tr[data-id]').first()).toBeVisible();
   });
 
   test('venta a crédito con F8 y trabajador elegido de la lista', async ({ page }) => {

@@ -3,7 +3,7 @@
 // Cada prueba falla si, mientras corre, la página tiene un error de
 // JavaScript, escribe un error en la consola, deja una promesa rechazada sin
 // manejar (que no sea un error de la API, que la app muestra como aviso) o
-// el servidor responde con un error 500.
+// el servidor responde con un error interno (500).
 import { test as base, expect } from '@playwright/test';
 
 export { expect };
@@ -35,7 +35,9 @@ export const test = base.extend({
         }
       });
       page.on('response', (r) => {
-        if (r.status() >= 500) lista.push(`El servidor respondió ${r.status()} a ${r.request().method()} ${r.url()}`);
+        // 500 = error interno (un fallo del programa). 502 es la respuesta
+        // esperada cuando la impresora no contesta.
+        if (r.status() === 500) lista.push(`El servidor respondió ${r.status()} a ${r.request().method()} ${r.url()}`);
       });
       // confirm()/alert(): se responde "Cancelar" (ninguna prueba acepta borrar nada por accidente).
       page.on('dialog', (d) => d.dismiss().catch(() => {}));
@@ -59,7 +61,8 @@ export async function entrar(page, rol) {
   await page.locator('input[name=contrasena]').fill(contrasena);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL('**/app.html**');
-  await expect(page.locator('#menu a').first()).toBeVisible();
+  // En el celular el menú está plegado: basta con que ya exista.
+  await expect(page.locator('#menu a').first()).toBeAttached();
 }
 
 /** Abre una sección (#venta, #caja, …) y espera a que termine de dibujarse. */
@@ -90,5 +93,5 @@ export async function asegurarCaja(page) {
 export async function agregarProducto(page, codigo) {
   await page.locator('#buscar').fill(codigo);
   await page.locator('#buscar').press('Enter');
-  await expect(page.locator('#lineas tr').first()).toBeVisible();
+  await expect(page.locator('#lineas tr[data-id]').first()).toBeVisible();
 }
