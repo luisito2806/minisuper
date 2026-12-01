@@ -33,6 +33,9 @@ jobs:
       - run: npx playwright test
         env:
           CI: 'true'
+      # Si algo falla, el paso exacto y lo que mostraba la pantalla quedan en el registro.
+      - if: failure()
+        run: find test-results -name error-context.md -exec sh -c 'echo "===== $1"; cat "$1"' _ {} \;
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
