@@ -47,6 +47,7 @@ for (const [rol, secciones] of Object.entries(SECCIONES)) {
         await expect(page.locator('#vista h1, #vista h2').first()).toBeVisible();
         const tocados = await tocarBotones(page, seccion);
         info.annotations.push({ type: 'botones', description: tocados.join(' | ') || '(ninguno)' });
+        console.log(`[${rol} · ${seccion}] botones tocados: ${tocados.join(' | ') || '(ninguno)'}`);
       });
     }
   });
