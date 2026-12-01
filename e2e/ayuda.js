@@ -95,3 +95,29 @@ export async function agregarProducto(page, codigo) {
   await page.locator('#buscar').press('Enter');
   await expect(page.locator('#lineas tr[data-id]').first()).toBeVisible();
 }
+
+/**
+ * Responde "Aceptar" a los confirm() de esta página (y `respuesta` a los
+ * prompt()), en lugar de "Cancelar" como en el resto de las pruebas.
+ */
+export function aceptarDialogos(page, respuesta = '') {
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept(respuesta) : d.accept()).catch(() => {}));
+}
+
+export async function salir(page) {
+  await page.locator('#salir').click();
+  await page.waitForURL('**/login.html');
+}
+
+/** Elige un archivo en el selector que abre `boton` (importar de Excel). */
+export async function subirArchivo(page, boton, ruta) {
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), boton.click()]);
+  await selector.setFiles(ruta);
+}
+
+/** Producto por su código, leído de la API con la sesión de la página. */
+export async function productoPorCodigo(page, codigo) {
+  const r = await page.request.get(`/api/productos/codigo/${encodeURIComponent(codigo)}`);
+  return r.ok() ? r.json() : null;
+}
