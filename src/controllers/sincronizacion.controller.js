@@ -2,7 +2,7 @@ import sincronizacionService from '../services/sincronizacion.service.js';
 import mantenimientoService from '../services/mantenimiento.service.js';
 import { ErrorApp, manejarError } from '../libs/errores.js';
 import { listarRespaldos, CARPETA } from '../libs/respaldos.js';
-import { copiarAUnidad, direccionesRed, listarUnidades } from '../libs/usb.js';
+import { copiarAUnidad, direccionesRed, listarUnidades, validarUnidad } from '../libs/usb.js';
 import path from 'node:path';
 
 const service = new sincronizacionService();
@@ -59,6 +59,8 @@ const getUsb = async (req, res) => {
  */
 const copiarUsb = async (req, res) => {
     try {
+        // Primero la unidad: con una inválida no se genera ni respalda nada.
+        validarUnidad(req.body.unidad);
         const archivos = [];
         if (req.body.respaldo !== false) {
             let ultimo = listarRespaldos()[0];

@@ -30,12 +30,17 @@ export function listarUnidades() {
     });
 }
 
+/** Letra de unidad de Windows (E:). */
+export function validarUnidad(unidad) {
+    if (typeof unidad !== 'string' || !/^[A-Z]:$/i.test(unidad)) throw new ErrorApp(400, 'Unidad USB inválida.');
+}
+
 /**
  * Copia archivos a <unidad>\MiniSuper\<fecha>\.
  *   archivos: [{ nombre, ruta }] o [{ nombre, contenido: Buffer }]
  */
 export async function copiarAUnidad(unidad, archivos) {
-    if (typeof unidad !== 'string' || !/^[A-Z]:$/i.test(unidad)) throw new ErrorApp(400, 'Unidad USB inválida.');
+    validarUnidad(unidad);
     const conectadas = await listarUnidades();
     if (!conectadas.some((u) => u.unidad.toUpperCase() === unidad.toUpperCase())) {
         throw new ErrorApp(404, `No se encontró la memoria USB ${unidad}. Conéctala y vuelve a intentar.`);
