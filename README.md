@@ -574,7 +574,7 @@ npx playwright install chromium             # una vez
 npm run e2e
 ```
 
-[Playwright](https://playwright.dev) abre la demostración en Chromium y usa la aplicación como una persona ([e2e/](e2e/)): entrar y salir, cada sección con cada rol tocando sus botones, vender en efectivo y a crédito, el ticket, la caja, crear y vender un producto, cancelar una venta, la configuración y la impresora de tickets con el cajón (con una impresora de red simulada). Cada prueba falla si aparece un error de JavaScript o el servidor responde con error 500. También corren solas en GitHub.
+[Playwright](https://playwright.dev) abre la demostración en Chromium y usa la aplicación como una persona ([e2e/](e2e/)): entrar y salir, cada sección con cada rol tocando sus botones, vender en efectivo y a crédito, el ticket, la caja, crear y vender un producto, cancelar una venta, la configuración y la impresora de tickets con el cajón (con una impresora de red simulada). También llenan los formularios completos y las acciones que cierran o borran algo: proveedores con cambio de precios, compras con el lector y su cancelación, trabajadores con compra a crédito y liquidación de nómina, un usuario nuevo de principio a fin (contraseña obligatoria, Mi cuenta, abrir y cerrar caja, desactivarlo), importar productos y trabajadores de Excel, el conteo físico con la hoja de Excel, copiar a USB y borrar ventas viejas. Cada prueba falla si aparece un error de JavaScript o el servidor responde con error 500. También corren solas en GitHub.
 
 ## Permisos
 
