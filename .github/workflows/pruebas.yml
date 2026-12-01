@@ -1,9 +1,8 @@
-# Corre las pruebas automáticas (npm test) en cada cambio y pull request.
+# Corre las pruebas automáticas (npm test) en cada cambio subido y en cada pull request.
 name: Pruebas
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
