@@ -8,6 +8,7 @@ const tamano = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.
 export async function render(el, { ctx }) {
   const c = ctx.config;
   const tasa = (v) => String(Math.round(Number(v) * 10000) / 100);
+  const conexion = c.impresora_conexion || 'navegador';
 
   el.innerHTML = `
     <form id="f-config" novalidate>
@@ -51,6 +52,39 @@ export async function render(el, { ctx }) {
             <article id="vista-ticket" class="ticket"></article>
           </div>
         </div>
+      </section>
+
+      <section class="panel" id="panel-impresora">
+        <h2>Impresora de tickets y cajón</h2>
+        <p class="muted">Con una impresora térmica de tickets (ESC/POS) el ticket sale solo al cobrar, sin la ventana de impresión,
+          y el cajón de dinero conectado a ella se abre al cobrar en efectivo.</p>
+        <div class="form-grid">
+          <label>¿Cómo está conectada?<select name="impresora_conexion">
+            <option value="navegador" ${conexion === 'navegador' ? 'selected' : ''}>Sin impresora de tickets (imprimir desde el navegador)</option>
+            <option value="windows" ${conexion === 'windows' ? 'selected' : ''}>USB, instalada en Windows</option>
+            <option value="red" ${conexion === 'red' ? 'selected' : ''}>Por red (cable o Wi-Fi)</option>
+            <option value="archivo" ${conexion === 'archivo' ? 'selected' : ''}>Impresora compartida o puerto (avanzado)</option>
+          </select></label>
+          <label id="etq-destino"><span id="txt-destino">Impresora</span>
+            <input name="impresora_destino" maxlength="255" list="lista-impresoras" value="${esc(c.impresora_destino)}">
+            <datalist id="lista-impresoras"></datalist></label>
+          <p class="muted ancho" id="ayuda-destino"></p>
+          <label class="check ancho"><input type="checkbox" name="impresora_cortar" ${c.impresora_cortar !== false ? 'checked' : ''}>
+            Cortar el papel al terminar cada ticket (si la impresora tiene cortador)</label>
+          <label class="check ancho"><input type="checkbox" name="cajon_abrir_efectivo" ${c.cajon_abrir_efectivo ? 'checked' : ''}>
+            Abrir el cajón de dinero al cobrar en efectivo</label>
+          <label>Conector del cajón en la impresora<select name="cajon_pin">
+            <option value="2" ${Number(c.cajon_pin) !== 5 ? 'selected' : ''}>Pin 2 (el más común)</option>
+            <option value="5" ${Number(c.cajon_pin) === 5 ? 'selected' : ''}>Pin 5</option>
+          </select></label>
+        </div>
+        <div class="acciones">
+          <button type="button" id="buscar-impresoras">Buscar impresoras de Windows</button>
+          <button type="button" id="prueba-impresora">Imprimir prueba</button>
+          <button type="button" id="prueba-cajon">Probar cajón</button>
+        </div>
+        <p class="muted">Las pruebas usan lo que está escrito aquí, aunque no lo hayas guardado. El cajón también se puede abrir desde Caja.</p>
+        <p class="error-form" id="error-impresora" role="alert"></p>
       </section>
 
       <section class="panel">
@@ -230,7 +264,9 @@ export async function render(el, { ctx }) {
   async function cargarRed() {
     const r = await api('GET', '/api/sincronizacion/red');
     el.querySelector('#red-cerrada').hidden = r.en_red;
-    el.querySelector('#red').innerHTML = r.direcciones.map((d) => `
+    const segura = r.segura
+      ? `<tr><td><span class="estado ok">Tailscale, cifrado (HTTPS)</span></td><td><code>${esc(r.segura)}</code></td></tr>` : '';
+    el.querySelector('#red').innerHTML = segura + r.direcciones.map((d) => `
       <tr><td>${d.tailscale ? '<span class="estado ok">Tailscale (desde la ciudad)</span>' : esc(d.interfaz)}</td>
       <td><code>${esc(d.url)}</code></td></tr>`).join('')
       || '<tr><td colspan="2" class="vacio">Esta computadora no está conectada a ninguna red.</td></tr>';
@@ -336,6 +372,66 @@ export async function render(el, { ctx }) {
     window.open('/ticket.html?prueba=1', '_blank', 'width=420,height=720'));
 
 
+  // ---------- Impresora de tickets y cajón ----------
+  const AYUDA_DESTINO = {
+    windows: ['Nombre de la impresora', 'El nombre tal como aparece en Windows (Configuración → Impresoras y escáneres). Usa "Buscar impresoras de Windows".'],
+    red: ['Dirección IP de la impresora', 'Por ejemplo 192.168.1.50 (puerto 9100) o 192.168.1.50:9100. La impresora imprime su IP si la prendes con el botón de avance presionado.'],
+    archivo: ['Ruta', 'Una impresora compartida (\\\\localhost\\Ticket) o, en Linux, el dispositivo (/dev/usb/lp0).'],
+  };
+  function pintarImpresora() {
+    const tipo = f.impresora_conexion.value;
+    const sin = tipo === 'navegador';
+    for (const campo of ['impresora_destino', 'impresora_cortar', 'cajon_abrir_efectivo', 'cajon_pin']) f[campo].disabled = sin;
+    el.querySelector('#etq-destino').classList.toggle('oculto', sin);
+    for (const id of ['#prueba-impresora', '#prueba-cajon']) el.querySelector(id).disabled = sin;
+    el.querySelector('#buscar-impresoras').classList.toggle('oculto', tipo !== 'windows');
+    const [etiqueta, ayuda] = AYUDA_DESTINO[tipo] ?? ['Impresora', ''];
+    el.querySelector('#txt-destino').textContent = etiqueta;
+    el.querySelector('#ayuda-destino').textContent = sin
+      ? 'El ticket se imprime con la ventana de impresión del navegador y el cajón no se puede abrir desde el sistema.'
+      : ayuda;
+  }
+  f.impresora_conexion.addEventListener('change', pintarImpresora);
+  pintarImpresora();
+
+  async function probarImpresora(abrirCajon, boton) {
+    const error = el.querySelector('#error-impresora');
+    error.textContent = '';
+    boton.disabled = true;
+    try {
+      await api('POST', '/api/equipo/prueba', {
+        conexion: f.impresora_conexion.value,
+        destino: f.impresora_destino.value,
+        ticket_ancho: f.ticket_ancho.value,
+        cortar: f.impresora_cortar.checked,
+        cajon_pin: Number(f.cajon_pin.value),
+        abrirCajon,
+      });
+      aviso(abrirCajon ? 'Prueba enviada: debe salir un ticket y abrirse el cajón.' : 'Prueba enviada a la impresora.');
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      boton.disabled = false;
+    }
+  }
+  el.querySelector('#prueba-impresora').addEventListener('click', (e) => probarImpresora(false, e.target));
+  el.querySelector('#prueba-cajon').addEventListener('click', (e) => probarImpresora(true, e.target));
+  el.querySelector('#buscar-impresoras').addEventListener('click', async () => {
+    const error = el.querySelector('#error-impresora');
+    error.textContent = '';
+    try {
+      const lista = await api('GET', '/api/equipo/impresoras');
+      el.querySelector('#lista-impresoras').innerHTML = lista.map((n) => `<option value="${esc(n)}"></option>`).join('');
+      if (!lista.length) error.textContent = 'Windows no tiene impresoras instaladas. Instala primero el controlador de la impresora.';
+      else {
+        aviso(`${lista.length} impresora(s) encontrada(s). Elige una en el campo "Nombre de la impresora".`);
+        f.impresora_destino.focus();
+      }
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  });
+
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const error = el.querySelector('#error');
@@ -371,6 +467,11 @@ export async function render(el, { ctx }) {
         stock_minimo_predeterminado: f.stock_minimo_predeterminado.value.trim(),
         requiere_caja_abierta: f.requiere_caja_abierta.checked,
         permitir_sobreventa: f.permitir_sobreventa.checked,
+        impresora_conexion: f.impresora_conexion.value,
+        impresora_destino: f.impresora_conexion.value === 'navegador' ? (c.impresora_destino ?? '') : f.impresora_destino.value,
+        impresora_cortar: f.impresora_cortar.checked,
+        cajon_abrir_efectivo: f.cajon_abrir_efectivo.checked,
+        cajon_pin: Number(f.cajon_pin.value),
       });
       await ctx.recargarConfig();
       aviso('Configuración guardada.');

@@ -12,6 +12,7 @@ import { MovimientosCaja, MovimientosCajaSchema } from './movimientos-caja.model
 import { MovimientosInventario, MovimientosInventarioSchema } from './movimientos-inventario.model.js';
 import { Trabajadores, TrabajadoresSchema } from './trabajadores.model.js';
 import { SyncPendientes, SyncPendientesSchema } from './sync-pendientes.model.js';
+import { SesionesWeb, SesionesWebSchema } from './sesiones-web.model.js';
 
 function setupModels(sequelize) {
     Usuarios.init(UsuariosSchema, Usuarios.config(sequelize));
@@ -23,6 +24,7 @@ function setupModels(sequelize) {
     MovimientosCaja.init(MovimientosCajaSchema, MovimientosCaja.config(sequelize));
     Trabajadores.init(TrabajadoresSchema, Trabajadores.config(sequelize));
     SyncPendientes.init(SyncPendientesSchema, SyncPendientes.config(sequelize));
+    SesionesWeb.init(SesionesWebSchema, SesionesWeb.config(sequelize));
     Ventas.init(VentasSchema, Ventas.config(sequelize));
     DetalleVentas.init(DetalleVentasSchema, DetalleVentas.config(sequelize));
     Compras.init(ComprasSchema, Compras.config(sequelize));

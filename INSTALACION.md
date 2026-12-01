@@ -15,7 +15,7 @@ La tienda **nunca depende de internet**: vende, cobra y guarda todo en su propia
 ### Lo que hay que comprar
 - **No-break (UPS)** de al menos 600 VA para la computadora y el módem. En zonas rurales los apagones son el mayor riesgo para la base de datos.
 - **Dos memorias USB** de 16 GB o más: una se queda en la tienda y la otra viaja a la ciudad, y se van turnando.
-- Opcional: lector de código de barras USB (funciona como teclado) e impresora de tickets de 80 mm.
+- Opcional: lector de código de barras USB (funciona como teclado), **impresora térmica de tickets** de 58 u 80 mm compatible con ESC/POS (casi todas lo son) y **cajón de dinero** con cable RJ11 que se conecta a la impresora.
 
 ### Opción A (recomendada): instalador, sin internet
 
@@ -68,6 +68,16 @@ En la tienda **no hay que instalar PostgreSQL ni Node.js**: `MiniSuper-Setup.exe
 
 Para quitarlo: `scripts\desinstalar-tienda.ps1`. Este script no borra la base ni los respaldos.
 
+### Impresora de tickets y cajón de dinero
+
+1. Conecta el cajón a la impresora (puerto RJ11 que dice *DK* o *Cash drawer*) y la impresora a la computadora o al módem.
+2. **Impresora USB:** instala su controlador de Windows (viene en el disco o en la página del fabricante; si no hay, sirve "Generic / Text Only"). Debe quedar instalada para **todos los usuarios**, porque el Mini Súper corre como servicio.
+   **Impresora de red:** imprime su hoja de configuración (normalmente se prende con el botón de avance presionado) para ver su IP; conviene fijarle esa IP en el módem.
+3. En **Configuración → Impresora de tickets y cajón** elige la conexión. Con USB usa *Buscar impresoras de Windows* y elige su nombre; con red escribe la IP (por ejemplo `192.168.1.50`).
+4. Usa *Imprimir prueba*: deben salir los acentos y la ñ bien, y una línea de números a lo ancho del papel. Si sale cortada, revisa el *Ancho del papel* en la sección Ticket.
+5. Si tienes cajón, activa *Abrir el cajón al cobrar en efectivo* y usa *Probar cajón*. Si no abre, cambia el conector a *Pin 5*.
+6. Guarda. Desde ese momento el ticket sale solo al cobrar y el cajón se abre en las ventas en efectivo. En **Caja** hay un botón *Abrir cajón* para dar cambio sin vender.
+
 ### Respaldos y USB
 - Cada día, al encender, se hace un **respaldo automático** en la carpeta `respaldos` (con el instalador: `C:\ProgramData\MiniSuper\respaldos`). Se conservan los últimos 30.
 - Cada semana: conecta la USB y ve a **Configuración → Copiar a USB → Copiar a la USB**. Se guarda en `USB:\MiniSuper\<fecha>\`:
@@ -96,6 +106,22 @@ Para internet en una zona sin señal, las opciones son **internet satelital** o,
 5. En la tienda ve a **Configuración → Entrar desde otra computadora**. Copia la dirección marcada **Tailscale** (por ejemplo `http://100.101.102.103:3000`) y ábrela en el navegador de la ciudad.
 
 Se ve la app completa, en vivo, con el usuario y contraseña de siempre. Solo funciona mientras la computadora de la tienda esté prendida y con internet.
+
+### 2.1 Conexión cifrada (HTTPS) — recomendado
+
+Tailscale ya cifra el camino entre las computadoras, pero con HTTPS el navegador también lo confirma (candado) y la cookie de sesión solo viaja cifrada.
+
+1. En la [consola de Tailscale → DNS](https://login.tailscale.com/admin/dns) activa **MagicDNS** y **HTTPS Certificates** (una sola vez por cuenta).
+2. En la computadora de la tienda, en PowerShell **como administrador**, dentro de la carpeta del programa (con el instalador: `C:\Program Files\MiniSuper\app`):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\certificado-tailscale.ps1
+   ```
+
+   El script pide el certificado a Tailscale, lo anota en el `.env`, abre el puerto **3443 solo para Tailscale** y crea una tarea que lo renueva cada semana (el certificado dura 90 días y el servidor lo vuelve a leer solo).
+3. Reinicia la computadora. Desde la ciudad entra a la dirección que mostró el script, por ejemplo `https://tienda.tu-red.ts.net:3443`. También aparece en **Configuración → Entrar desde otra computadora**.
+
+Con HTTPS activo, el puerto 3000 (HTTP) queda **solo para la computadora de la tienda**: el icono del escritorio sigue igual y nadie más puede entrar sin cifrar.
 
 ---
 

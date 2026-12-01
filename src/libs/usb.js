@@ -55,14 +55,14 @@ export async function copiarAUnidad(unidad, archivos) {
 }
 
 /** Direcciones IPv4 de esta computadora (para entrar desde otra). Tailscale usa 100.64.0.0/10. */
-export function direccionesRed(puerto) {
+export function direccionesRed(puerto, protocolo = 'http') {
     const lista = [];
     for (const [interfaz, dirs] of Object.entries(os.networkInterfaces())) {
         for (const d of dirs ?? []) {
             if (d.family !== 'IPv4' || d.internal) continue;
             const [a, b] = d.address.split('.').map(Number);
             const tailscale = a === 100 && b >= 64 && b <= 127;
-            lista.push({ interfaz, direccion: d.address, url: `http://${d.address}:${puerto}`, tailscale });
+            lista.push({ interfaz, direccion: d.address, url: `${protocolo}://${d.address}:${puerto}`, tailscale });
         }
     }
     return { equipo: os.hostname(), direcciones: lista.sort((x, y) => Number(y.tailscale) - Number(x.tailscale)) };

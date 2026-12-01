@@ -4,12 +4,17 @@ import express from 'express';
 import session from 'express-session';
 import routesApi from './routers/index.js';
 import { manejadorErrores } from './libs/errores.js';
+import { AlmacenSesiones } from './libs/almacen-sesiones.js';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLICA = path.join(RAIZ, 'public');
 
-/** Construye la aplicación Express (la conexión a la base ya debe existir). */
-export function crearApp({ secreto, detrasDeProxy = false }) {
+/**
+ * Construye la aplicación Express (la conexión a la base ya debe existir).
+ * Las sesiones se guardan en la base (tabla sesiones_web) salvo que se
+ * pase otro `almacenSesiones`.
+ */
+export function crearApp({ secreto, detrasDeProxy = false, almacenSesiones = new AlmacenSesiones() }) {
   const app = express();
   app.disable('x-powered-by');
   // Publicada detrás de un proxy HTTPS (Render): req.ip es la del visitante,
@@ -17,7 +22,9 @@ export function crearApp({ secreto, detrasDeProxy = false }) {
   if (detrasDeProxy) app.set('trust proxy', 1);
 
   // Cabeceras de seguridad básicas.
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    // Por HTTPS: el navegador recordará usar siempre HTTPS con esta dirección.
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
@@ -38,7 +45,10 @@ export function crearApp({ secreto, detrasDeProxy = false }) {
     secret: secreto,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'strict', maxAge: 12 * 60 * 60 * 1000 },
+    store: almacenSesiones,
+    // secure 'auto': por HTTPS la cookie solo viaja cifrada; por HTTP
+    // (esta misma computadora) sigue funcionando.
+    cookie: { httpOnly: true, sameSite: 'strict', secure: 'auto', maxAge: 12 * 60 * 60 * 1000 },
   }));
   // Los archivos de Excel llegan en base64 dentro del JSON: límite mayor solo ahí.
   app.use('/api/excel', express.json({ limit: '15mb' }));

@@ -21,6 +21,8 @@ export async function render(el, { esAdmin, ctx, abrirDialogo, cerrarDialogo }) 
     </section>`;
 
   const actual = el.querySelector('#actual');
+  // El cajón se abre con la impresora de tickets (si está configurada).
+  const conImpresora = Boolean(ctx.config?.impresora_conexion) && ctx.config.impresora_conexion !== 'navegador';
   const filtros = el.querySelector('#filtros');
 
   // ---------- Caja del usuario actual ----------
@@ -57,6 +59,7 @@ export async function render(el, { esAdmin, ctx, abrirDialogo, cerrarDialogo }) 
         <div class="encabezado">
           <h1><span class="acento">Mi</span> caja</h1>
           <span class="muted">Abierta el ${esc(fechaHora(s.abierta_en))} ${etiquetaEstado('abierta')}</span>
+          ${conImpresora ? '<button type="button" id="abrir-cajon">Abrir cajón</button>' : ''}
         </div>
         <div class="tarjetas">
           <div class="tarjeta"><div class="etiqueta">Fondo inicial</div><div class="valor">${moneda(s.fondo_inicial)}</div></div>
@@ -102,6 +105,18 @@ export async function render(el, { esAdmin, ctx, abrirDialogo, cerrarDialogo }) 
           </tbody>
         </table></div>
       </section>`;
+
+    actual.querySelector('#abrir-cajon')?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        await api('POST', '/api/equipo/cajon', {});
+        aviso('Cajón abierto.');
+      } catch (err) {
+        aviso(err.message, 'error');
+      } finally {
+        e.target.disabled = false;
+      }
+    });
 
     const fMov = actual.querySelector('#f-mov');
     fMov.addEventListener('submit', async (e) => {

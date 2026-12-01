@@ -142,12 +142,45 @@ export const ConfiguracionSchema = {
         onDelete: 'RESTRICT',
         onUpdate: 'CASCADE'
     },
-    // Uso interno: huella de los modelos con la que se crearon las tablas.
-    // Si cambia (versión nueva del programa), se respalda y se actualizan
-    // las tablas; si no, el arranque se salta sync({ alter: true }).
-    esquema_huella: {
+    // ---------- Impresora de tickets y cajón de dinero ----------
+    // Cómo se imprime el ticket:
+    //   navegador = ventana de impresión del navegador (como antes)
+    //   red       = impresora térmica con red (IP:puerto, normalmente 9100)
+    //   windows   = impresora instalada en Windows (USB), por su nombre
+    //   archivo   = puerto o ruta del sistema (\\localhost\Ticket, /dev/usb/lp0)
+    impresora_conexion: {
+        allowNull: false,
+        type: DataTypes.STRING(10),
+        defaultValue: 'navegador',
+        field: 'impresora_conexion'
+    },
+    // IP:puerto, nombre de la impresora en Windows o ruta, según la conexión.
+    impresora_destino: {
         allowNull: true,
-        type: DataTypes.STRING(64),
-        field: 'esquema_huella'
+        type: DataTypes.STRING(255),
+        field: 'impresora_destino'
+    },
+    // Cortar el papel al terminar cada ticket (si la impresora tiene cortador).
+    impresora_cortar: {
+        allowNull: false,
+        type: DataTypes.BOOLEAN,
+        defaultValue: true,
+        field: 'impresora_cortar'
+    },
+    // Abrir el cajón (conectado a la impresora) al cobrar en efectivo.
+    cajon_abrir_efectivo: {
+        allowNull: false,
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+        field: 'cajon_abrir_efectivo'
+    },
+    // Conector del cajón en la impresora: 2 (el más común) o 5.
+    cajon_pin: {
+        allowNull: false,
+        type: DataTypes.SMALLINT,
+        defaultValue: 2,
+        field: 'cajon_pin'
     }
 };
+
+export const CONEXIONES_IMPRESORA = ['navegador', 'red', 'windows', 'archivo'];

@@ -13,11 +13,13 @@ export function quitarCambioPendiente(sequelize) {
   return sequelize.query('UPDATE usuarios SET debe_cambiar_contrasena = false');
 }
 
+export const SECRETO = 'secreto-de-pruebas-de-al-menos-32-caracteres';
+
 export async function levantar() {
   const { sequelize, pglite } = await conectarEnMemoria();
   await prepararBaseDeDatos({ datosDePrueba: true });
   await quitarCambioPendiente(sequelize);
-  const app = crearApp({ secreto: 'secreto-de-pruebas-de-al-menos-32-caracteres' });
+  const app = crearApp({ secreto: SECRETO });
   const servidor = await new Promise((ok) => {
     const s = app.listen(0, () => ok(s));
   });
@@ -66,6 +68,8 @@ function crearCliente(base) {
     return { status: res.status, datos };
   }
   return {
+    /** Cookie de sesión actual (para probar que sirve en otro servidor). */
+    cookie: () => cookie,
     get: (r) => pedir('GET', r),
     post: (r, c = {}) => pedir('POST', r, c),
     put: (r, c = {}) => pedir('PUT', r, c),
