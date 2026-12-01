@@ -131,8 +131,9 @@ test.describe.serial('formularios y acciones del administrador', () => {
     await ir(page, 'venta');
     await agregarProducto(page, CODIGO);
     await page.locator('#metodo').selectOption('credito');
+    // Con el número exacto la pantalla lo elige sola, sin lista de sugerencias.
     await page.locator('#trabajador').fill(TRABAJADOR.numero);
-    await page.locator('#sugerencias-trabajador button', { hasText: TRABAJADOR.nombre }).click();
+    await expect(page.locator('#trabajador-elegido')).toContainText(`${TRABAJADOR.nombre} (núm. ${TRABAJADOR.numero})`);
     await page.locator('#cobrar').click();
     await expect(page.locator('#zona-exito')).toContainText(`A crédito de ${TRABAJADOR.nombre}`);
 
