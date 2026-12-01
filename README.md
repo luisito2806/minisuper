@@ -566,6 +566,16 @@ Las pruebas corren contra PostgreSQL real (PGlite) con las tablas creadas por la
 - Sincronización con la nube por internet y por USB, sin duplicar ni perder cambios ([test/nube.test.js](test/nube.test.js)).
 - Las tres formas de manejar el IVA.
 
+### Pruebas de navegador
+
+```bash
+npm install --no-save @playwright/test@1   # una vez
+npx playwright install chromium             # una vez
+npm run e2e
+```
+
+[Playwright](https://playwright.dev) abre la demostración en Chromium y usa la aplicación como una persona ([e2e/](e2e/)): entrar y salir, cada sección con cada rol tocando sus botones, vender en efectivo y a crédito, el ticket, la caja, crear y vender un producto, cancelar una venta, la configuración y la impresora de tickets con el cajón (con una impresora de red simulada). Cada prueba falla si aparece un error de JavaScript o el servidor responde con error 500. También corren solas en GitHub.
+
 ## Permisos
 
 | Acción | Cajero | Administrador |

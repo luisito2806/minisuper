@@ -10,7 +10,8 @@
     "dev": "nodemon server.js",
     "demo": "node scripts/demo.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
-    "cargar-demo": "node scripts/cargar-demo.js"
+    "cargar-demo": "node scripts/cargar-demo.js",
+    "e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
