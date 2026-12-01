@@ -212,6 +212,12 @@ test.describe.serial('formularios y acciones del administrador', () => {
     aceptarDialogos(page);
     await cerrar.getByRole('button', { name: 'Cerrar caja' }).click();
     await expect(page.locator('#avisos')).toContainText('Caja cerrada.');
+    // Al cerrar se abre el corte encima: debe cuadrar y se cierra con "Cerrar".
+    const corte = page.getByRole('dialog');
+    await expect(corte).toContainText('Cuadra');
+    await expect(corte).toContainText('Cambio extra');
+    await corte.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(corte).toBeHidden();
     await expect(page.locator('#f-abrir')).toBeVisible();
     await salir(page);
 
